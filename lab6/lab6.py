@@ -1,0 +1,163 @@
+#region header
+
+import sys
+import time
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import least_squares
+
+from typing import Callable, Any, TypeAlias
+from numpy.typing import NDArray
+from collections.abc import Sequence
+
+array_t: TypeAlias = NDArray[np.number]
+
+# промежуток для рандомных чисел векторов сдвига
+SHIFT_MAX: int = 5
+SHIFT_MIN: int = -SHIFT_MAX
+SEED = None
+
+np.set_printoptions(precision=4, suppress=True)
+rng = np.random.default_rng(seed=SEED)
+
+# константа как в UE5
+SMALL_NUMBER = 1e-8
+
+# ue_is_nearly_zero(val: float) -> bool -- копирка bool IsNearlyZero(float, float) из UE5
+def is_zero(val: float, small_number: float = SMALL_NUMBER) -> bool: return abs(val) < (small_number * 10)
+def is_eq(a: float, b: float, small_number: float = SMALL_NUMBER) -> bool: return abs(a - b) < (small_number * 10)
+def is_pi(val: float, small_number: float = SMALL_NUMBER) -> bool: return abs(val - np.pi) < (small_number * 10)
+
+def style(*args: int) -> str:
+    res = '\x1b[0'
+    for i in args: res += ';' + str(i)
+    return res + 'm'
+
+REDB = style(1, 31)
+GRNB = style(1, 32)
+YLWB = style(1, 33)
+
+RED	= style(31)
+GRN	= style(32)
+YLW	= style(33)
+BLD	= style(1)
+CLS	= style(0)
+
+def check(expr) -> str: return f'{GRNB}OK{CLS}' if expr else f'{REDB}FAIL{CLS}'
+
+L1, L2 = 0.5, 0.35
+
+#endregion
+
+#region task 1
+
+# прямая кинематка 
+# по сути это сумма направляющих векторов костей
+def fk2(q: array_t) -> array_t:
+	return np.array([
+		L1 * np.cos(q[0]) + L2 * np.cos(q[0] + q[1]),
+		L1 * np.sin(q[0]) + L2 * np.sin(q[0] + q[1])
+	])
+
+# якобиан - то же, что и матрица преобразования
+# матрица частных производных функций 
+# |dx/du dx/dv|
+# |dy/du dy/dv|
+# аналитический метод
+def jac2(q: array_t) -> array_t:
+	sin1, cos1 = np.sin(q[0]), np.cos(q[0])
+	sin12, cos12 = np.sin(q[0] + q[1]), np.cos(q[0] + q[1])
+	# x в fk2 = L1 * cos(q0) + L2 * cos(q0 + q1) 
+	# y в fk2 = L1 * sin(q0) + L2 * sin(q0 + q1) 
+	# dx/dq0 = - L1*sin(q0) - L2 * sin(q0 + q1)
+	# dx/dq1 = - L2 * sin(q0 + q1)
+	# то же и для y
+	return np.array([
+		[-L1*sin1-L2*sin12, -L2*sin12],
+		[L1*cos1+L2*cos12, L2*cos12]
+	])
+
+# формула нахождения якобиана методом центральной разности
+# df/dx_i = (f(x + h*e_i) - f(x - h*e_i)) / 2h
+
+# производная f'(x) при конкретных e_i и h
+
+# метод центральной разности
+def dif_center(f: Callable, x: Any, e: array_t, h: float = SMALL_NUMBER) -> Any:
+	return (f(x + h*e) - f(x - h*e)) / (2*h)
+
+# метод односторонней разности
+def dif_right(f: Callable, x: Any, e: array_t, h: float = SMALL_NUMBER) -> Any:
+	return (f(x + h*e) - f(x)) / h
+
+# якобиан получается численным методом
+def jac2_num(f: Callable, q: array_t, h: float = SMALL_NUMBER, dif: Callable = dif_center):
+	return np.column_stack([dif(fk2, q, e, h) for e in np.eye(2)])
+
+def jac_num(f, q, h=1e-6):
+    q = np.asarray(q, float)
+    return np.column_stack([(f(q + h * e) - f(q - h * e)) / (2 * h)
+                            for e in np.eye(len(q))])
+	
+def task_1(): 
+	q = rng.uniform(SHIFT_MIN, SHIFT_MAX, 2)
+	h = 1e-6
+
+	jac_a = jac2(q)
+	jac_n1 = jac2_num(fk2, q, h=h, dif=dif_center)
+	jac_n2 = jac2_num(fk2, q, h=h, dif=dif_right)
+
+	err_1 = np.abs(jac_a - jac_n1).max()	# разница м/у аналитическим и численным методом при использовании dif_center
+	err_2 = np.abs(jac_a - jac_n2).max()	# аналитический и численный метод при использованиии dif_right
+	err_3 = np.abs(jac_n1 - jac_n2).max()	# разница м/у разными методами нахождения производной
+
+	con1 = is_zero(err_1, 1e-11)
+	con2 = is_zero(err_2, 1e-11)
+	
+	print(f"{YLW}Проверка расхождения аналитического и численного методов нахождения якобиана{CLS}")
+	print(f"{BLD}При q = {q}, h = {h:.0e}{CLS}")
+	print(f"Макс. расхождение (при dif_center):\t{err_1:.4e}\t=> {check(con1)}")
+	print(f"Макс. расхождение (при dif_right):\t{err_2:.4e}\t=> {check(con2)}")
+	print(f"Макс. расхождение м/у якобианами:\t{err_3:.4e}")
+
+	jac_det = np.linalg.det(jac_a)
+	chk = L1 * L2 * np.sin(q[1])
+	delta = abs(jac_det - chk)
+	con = is_zero(delta, 1e-11)
+	
+	print(f"{YLW}Проверка определителя{CLS}")
+	print(f"det(J)\t\t= {jac_det:.4e}")
+	print(f"l1*l2*sin(q2)\t= {chk:.4e}")
+	print(f"delta\t\t= {delta:.4e}\t=> {check(con)}")
+
+#endregion
+
+def task_2(): pass
+def task_3(): pass
+def task_4(): pass
+def task_5(): pass
+def task_6(): pass
+def task_7(): pass
+
+
+#region main
+# int main(int argc, char** argv) ;P
+LAB_TASKS = [task_1, task_2, task_3, task_4, task_5, task_6, task_7]
+if __name__ == '__main__':
+	try:	
+		# если нет аргументов, выполняются все задания
+		if len(sys.argv) == 1:
+			for i in range(len(LAB_TASKS)):
+				print(f'{YLWB}Задание {i + 1}{CLS}')
+				LAB_TASKS[i]()
+				print('\n')
+		# выполняется задание, указанное в аргументе
+		if len(sys.argv) == 2:
+			id = int(sys.argv[1])
+			print(f'{YLWB}Задание {id}{CLS}')
+			LAB_TASKS[id - 1]()
+
+	except KeyboardInterrupt:
+		sys.exit(0)
+#endregion
