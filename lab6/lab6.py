@@ -287,7 +287,26 @@ def task_5():
 
 #endregion
 
-def task_6(): pass
+#region task 6
+
+def task_6():
+	target = rng.uniform(-1, 1, 2)
+
+	res = least_squares(lambda q: fk2(q) - target, x0=[0.0, 1.2],		# type: ignore
+	                    jac=lambda q: jac2(q),		# type: ignore
+						bounds=([-np.pi, 0.05], [np.pi, np.pi]))
+	
+	print(f"решение: {res.x} невязка:\t{np.linalg.norm(res.fun):.4f}\t\t\tвызовов: {res.nfev}")
+
+	tu = np.array([1.2, 0.0])
+	res2 = least_squares(lambda q: fk2(q) - tu,		# type: ignore
+	                     x0=[0.3, 0.5], 
+	                     jac=lambda q: jac2(q),		# type: ignore
+						 bounds=([-np.pi, 0.05], [np.pi, np.pi]))
+	print(f"q =\t {res2.x} кончик:\t{fk2(res2.x)}\tневязка: {np.linalg.norm(res2.fun):.4f}")
+
+#endregion 
+
 def task_7(): pass
 
 
