@@ -30,9 +30,9 @@ def is_eq(a: float, b: float, small_number: float = SMALL_NUMBER) -> bool: retur
 def is_pi(val: float, small_number: float = SMALL_NUMBER) -> bool: return abs(val - np.pi) < (small_number * 10)
 
 def style(*args: int) -> str:
-    res = '\x1b[0'
-    for i in args: res += ';' + str(i)
-    return res + 'm'
+    res = "\x1b[0"
+    for i in args: res += ";" + str(i)
+    return res + "m"
 
 REDB = style(1, 31)
 GRNB = style(1, 32)
@@ -44,7 +44,7 @@ YLW	= style(33)
 BLD	= style(1)
 CLS	= style(0)
 
-def check(expr) -> str: return f'{GRNB}OK{CLS}' if expr else f'{REDB}FAIL{CLS}'
+def check(expr) -> str: return f"{GRNB}OK{CLS}" if expr else f"{REDB}FAIL{CLS}"
 
 L1, L2 = 0.5, 0.35
 
@@ -81,7 +81,7 @@ def jac2(q: array_t) -> array_t:
 # формула нахождения якобиана методом центральной разности
 # df/dx_i = (f(x + h*e_i) - f(x - h*e_i)) / 2h
 
-# производная f'(x) при конкретных e_i и h
+# производная f"(x) при конкретных e_i и h
 
 # метод центральной разности
 def dif_center(f: Callable, x: Any, e: array_t, h: float = SMALL_NUMBER) -> Any:
@@ -199,14 +199,67 @@ def task_3():
 	print(f"target = {target}, q0 = {q0}")
 	print(f"q = {q_solved}")
 	print(f"Кол-во итераций:\t{len(hist) - 1}\nНевязка (первая):\t{hist[0]:.2e}\nНевязка (последняя):\t{hist[-1]:.2e}")
-	print(f"Проверка итоговой невязки => {check(is_zero(hist[-1]))}\nИстория невязок")
-	for i in hist: print(f"{i:.2e}")
+	print(f"{BLD}Проверка итоговой невязки => {check(is_zero(hist[-1]))}{CLS}\nИстория невязок")
+	for i in hist: print(f"{i:.0e}", end=" ")
+	print()
 	ratios = [(hist[k+1] / hist[k]**2) for k in range(len(hist)-1)]
-	print(np.array(ratios))
+	for i in ratios: print(f"{i:.2f}", end=" ")
 
 #endregion
 
-def task_4(): pass
+def __task_4():
+	N = 220
+	grid = np.linspace(-np.pi, np.pi, N)
+	target = np.array([0.55, 0.30])
+
+	branch = np.zeros((N, N), int)
+	iters  = np.zeros((N, N), int)
+
+	for i, a in enumerate(grid):
+		for j, b in enumerate(grid):
+			q, hist = ik2_newton(target, [a, b], iter_count=40)
+			iters[j, i] = len(hist) - 1
+			if len(hist) != 0:
+				q2 = np.arctan2(np.sin(q[1]), np.cos(q[1]))   # приводим к (−π, π]
+				branch[j, i] = 1 if q2 > 0 else 2
+
+	print(f"доли (0/1/2): {np.array([(branch == k).mean() for k in (0, 1, 2)])}")
+	print(f"среднее число итераций: {iters.mean()}")
+
+#region task 4
+
+def task_4():
+	n = 220
+	target = np.array([0.55, 0.30])
+	g = np.linspace(-np.pi, np.pi, n)
+	Q1, Q2 = np.meshgrid(g, g)
+	basin = np.zeros((n, n))
+	iters_map = np.zeros((n, n))
+	for i in range(n):
+		for j in range(n):
+			q, h = ik2_newton(target, [Q1[i, j], Q2[i, j]], iter_count=40)
+			iters_map[i, j] = len(h) - 1
+			if h[-1] > 1e-8:
+				basin[i, j] = 0
+			else:
+				basin[i, j] = 1 if np.sin(q[1]) > 0 else 2
+	frac = [np.mean(basin == k) for k in (0, 1, 2)]
+	print("Cетка %dx%d начальных приближений" % (n, n))
+	print("не сошлось %.1f %%, локоть вверх %.1f %%, локоть вниз %.1f %%" % tuple(100 * f for f in frac))
+	print("среднее число итераций %.1f, максимум %d" % (iters_map.mean(), int(iters_map.max())))
+	assert frac[1] > 0.3 and frac[2] > 0.3
+
+	fig, axs = plt.subplots(1, 2, figsize=(11, 4.6))
+	axs[0].imshow(basin, extent=[-np.pi, np.pi, -np.pi, np.pi], origin="lower", cmap="coolwarm", interpolation="nearest")
+	axs[0].set_title("бассейны притяжения"); axs[0].set_xlabel("q1"); axs[0].set_ylabel("q2")
+	im = axs[1].imshow(np.minimum(iters_map, 20), extent=[-np.pi, np.pi, -np.pi, np.pi], origin="lower", cmap="viridis", interpolation="nearest")
+	axs[1].set_title("число итераций"); axs[1].set_xlabel("q1")
+	plt.colorbar(im, ax=axs[1])
+	plt.tight_layout()
+	plt.show()
+
+#endregion
+
 def task_5(): pass
 def task_6(): pass
 def task_7(): pass
@@ -215,18 +268,18 @@ def task_7(): pass
 #region main
 # int main(int argc, char** argv) ;P
 LAB_TASKS = [task_1, task_2, task_3, task_4, task_5, task_6, task_7]
-if __name__ == '__main__':
+if __name__ == "__main__":
 	try:	
 		# если нет аргументов, выполняются все задания
 		if len(sys.argv) == 1:
 			for i in range(len(LAB_TASKS)):
-				print(f'{YLWB}Задание {i + 1}{CLS}')
+				print(f"{YLWB}Задание {i + 1}{CLS}")
 				LAB_TASKS[i]()
-				print('\n')
+				print("\n")
 		# выполняется задание, указанное в аргументе
 		if len(sys.argv) == 2:
 			id = int(sys.argv[1])
-			print(f'{YLWB}Задание {id}{CLS}')
+			print(f"{YLWB}Задание {id}{CLS}")
 			LAB_TASKS[id - 1]()
 
 	except KeyboardInterrupt:
