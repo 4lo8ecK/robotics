@@ -94,11 +94,6 @@ def dif_right(f: Callable, x: Any, e: array_t, h: float = SMALL_NUMBER) -> Any:
 # якобиан получается численным методом
 def jac2_num(f: Callable, q: array_t, h: float = SMALL_NUMBER, dif: Callable = dif_center):
 	return np.column_stack([dif(fk2, q, e, h) for e in np.eye(2)])
-
-def jac_num(f, q, h=1e-6):
-    q = np.asarray(q, float)
-    return np.column_stack([(f(q + h * e) - f(q - h * e)) / (2 * h)
-                            for e in np.eye(len(q))])
 	
 def task_1(): 
 	q = rng.uniform(SHIFT_MIN, SHIFT_MAX, 2)
@@ -133,7 +128,48 @@ def task_1():
 
 #endregion
 
-def task_2(): pass
+#region task 2
+
+# инверсная кинематика
+# по формулам из теоретической справки
+def ik2_analytic(target: array_t):
+	x, y = target
+	r2 = x*x + y*y
+	cos_q2 = (r2 - L1**2 - L2**2) / (2 * L1 * L2)
+
+	# значения вне зоны
+	if abs(cos_q2 > 1): return []
+
+	res = []
+	for sign in (-1, 1):
+		q2 = sign * np.arccos(cos_q2)
+		q1 = np.atan2(y, x) - np.atan2(L2 * np.sin(q2), L1 + L2 * np.cos(q2))
+		res += [np.array([q1, q2])]
+	return res
+
+def task_2():
+	p1 = np.array([0.55, 0.3])
+	p2 = np.array([0.95, 0])
+
+	r_in, r_out = abs(L1 - L2), L1 + L2
+
+	print(f"{YLW}Рабочая зона{CLS}")
+	print(f"{BLD}От {r_in:.2f} до {r_out:.2f}{CLS}")
+
+	print(f"{YLW}Проверка количества решений и невязки{CLS}")
+	p1_sol = ik2_analytic(p1)
+
+	print(f"Точка {p1} внутри рабочей зоны")
+	print(f"{BLD}n\tq \t\t\tневязка{CLS}")
+	for i, q in enumerate(p1_sol):
+		norm = np.linalg.norm(fk2(q) - p1)
+		print(f"{i}\t{q}\t{norm:.2e}\t=> {check(is_zero(norm))}")
+	
+	print(f"\nТочка {p2} вне рабочей зоны")
+	print(f"Количество решений - {len(ik2_analytic(p2))}")
+
+#endregion
+
 def task_3(): pass
 def task_4(): pass
 def task_5(): pass
