@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from scipy.optimize import least_squares
 
 from typing import Callable, Any, TypeAlias
-from numpy.typing import NDArray
+from numpy.typing import NDArray, ArrayLike
 from collections.abc import Sequence
 
 array_t: TypeAlias = NDArray[np.number]
@@ -170,7 +170,42 @@ def task_2():
 
 #endregion
 
-def task_3(): pass
+#region task 3
+
+def ik2_newton(target: array_t, q: array_t | ArrayLike, damp: Any = 0, treshold: float = SMALL_NUMBER, iter_count: int = 10):
+	q = np.asarray(q).copy()
+	hist: list = []
+	for i in range(iter_count):
+		tmp_res = fk2(q) - target
+		tmp_res_norm = np.linalg.norm(tmp_res)
+		hist += [tmp_res_norm]
+		if is_zero(tmp_res_norm, treshold): return q, hist
+		J = jac2(q)
+		if damp > 0: dq = np.linalg.solve(J.T @ J + damp**2 * np.eye(2), -J.T @ tmp_res)
+		else:
+			try:
+				dq = np.linalg.solve(J, -tmp_res)
+			except np.linalg.LinAlgError:
+				return q, hist
+		q += dq
+	hist += [np.linalg.norm(fk2(q) - target)]
+	return q, hist
+
+def task_3():
+	target = rng.uniform(abs(L1 - L2), L1 + L2, 2)
+	q0 = np.array([0, 1.2])
+	q_solved, hist = ik2_newton(target, q0, treshold=1e-11)
+
+	print(f"target = {target}, q0 = {q0}")
+	print(f"q = {q_solved}")
+	print(f"Кол-во итераций:\t{len(hist) - 1}\nНевязка (первая):\t{hist[0]:.2e}\nНевязка (последняя):\t{hist[-1]:.2e}")
+	print(f"Проверка итоговой невязки => {check(is_zero(hist[-1]))}\nИстория невязок")
+	for i in hist: print(f"{i:.2e}")
+	ratios = [(hist[k+1] / hist[k]**2) for k in range(len(hist)-1)]
+	print(np.array(ratios))
+
+#endregion
+
 def task_4(): pass
 def task_5(): pass
 def task_6(): pass
