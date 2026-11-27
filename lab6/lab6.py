@@ -46,6 +46,15 @@ CLS	= style(0)
 
 def check(expr) -> str: return f"{GRNB}OK{CLS}" if expr else f"{REDB}FAIL{CLS}"
 
+# для преобразования из декартовой системы координат в полярную 
+def dec2rad(x: float, y: float, rad: bool = True) -> tuple[float, float]:
+	if rad: return float(np.sqrt(x**2 + y**2)), float(np.atan2(y, x))
+	return float(np.sqrt(x**2 + y**2)), float(np.rad2deg(np.atan2(y, x)))
+
+# для преобразования из полярной системы координат в декартову 
+def rad2dec(r: float, phi: float) -> tuple[float , float]:
+	return float(r*np.cos(phi)), float(r*np.sin(phi))
+
 L1, L2 = 0.5, 0.35
 
 #endregion
@@ -172,18 +181,20 @@ def task_2():
 
 #region task 3
 
-def ik2_newton(target: array_t, q: array_t | ArrayLike, damp: Any = 0, treshold: float = SMALL_NUMBER, iter_count: int = 10):
+def ik2_newton(target: array_t, q: array_t | ArrayLike, damp: Any = 0, treshold: float = SMALL_NUMBER, iter_count: int = 50):
 	q = np.asarray(q).copy()
 	hist: list = []
 	for i in range(iter_count):
 		tmp_res = fk2(q) - target
 		tmp_res_norm = np.linalg.norm(tmp_res)
 		hist += [tmp_res_norm]
-		if is_zero(tmp_res_norm, treshold): return q, hist
+		if is_zero(tmp_res_norm, treshold):
+			return q, hist
 		J = jac2(q)
-		if damp > 0: dq = np.linalg.solve(J.T @ J + damp**2 * np.eye(2), -J.T @ tmp_res)
+		if damp > 0:
+			dq = np.linalg.solve(J.T @ J + damp**2 * np.eye(2), -J.T @ tmp_res)
 		else:
-			try:
+			try: 
 				dq = np.linalg.solve(J, -tmp_res)
 			except np.linalg.LinAlgError:
 				return q, hist
@@ -192,39 +203,29 @@ def ik2_newton(target: array_t, q: array_t | ArrayLike, damp: Any = 0, treshold:
 	return q, hist
 
 def task_3():
-	target = rng.uniform(abs(L1 - L2), L1 + L2, 2)
+	r_in, r_out = abs(L1 - L2), L1 + L2
+	target = rng.uniform(-1, 1, 2)
 	q0 = np.array([0, 1.2])
-	q_solved, hist = ik2_newton(target, q0, treshold=1e-11)
+	q_solved, hist = ik2_newton(target, q0, treshold=1e-11, iter_count=50)
 
-	print(f"target = {target}, q0 = {q0}")
-	print(f"q = {q_solved}")
-	print(f"Кол-во итераций:\t{len(hist) - 1}\nНевязка (первая):\t{hist[0]:.2e}\nНевязка (последняя):\t{hist[-1]:.2e}")
-	print(f"{BLD}Проверка итоговой невязки => {check(is_zero(hist[-1]))}{CLS}\nИстория невязок")
+	rad_target = dec2rad(target[0], target[1], False)
+
+	is_target_inside = f"{GRNB}ВНУТРИ{CLS}" if r_in <= rad_target[0] <= r_out else f"{REDB}СНАРУЖИ{CLS}"
+
+	print("История невязок")
 	for i in hist: print(f"{i:.0e}", end=" ")
 	print()
 	ratios = [(hist[k+1] / hist[k]**2) for k in range(len(hist)-1)]
 	for i in ratios: print(f"{i:.2f}", end=" ")
+	print('\n')
+
+	print(f"Рабочая зона - от {BLD}{r_in:.2f} до {r_out:.2f}{CLS}")
+	print(f"target = {target}\nq0 = {q0}\nq = {q_solved}\n")
+	print(f"{BLD}Точка {is_target_inside} рабочей зоны, r = {BLD}{rad_target[0]:.4f}{CLS}, phi = {BLD}{rad_target[1]:.4f}{CLS}")
+	print(f"Кол-во итераций:\t{len(hist) - 1}\nНевязка (первая):\t{hist[0]:.2e}\nНевязка (последняя):\t{hist[-1]:.2e}")
+	print(f"\n{BLD}Проверка итоговой невязки => {check(is_zero(hist[-1]))}{CLS}")
 
 #endregion
-
-def __task_4():
-	N = 220
-	grid = np.linspace(-np.pi, np.pi, N)
-	target = np.array([0.55, 0.30])
-
-	branch = np.zeros((N, N), int)
-	iters  = np.zeros((N, N), int)
-
-	for i, a in enumerate(grid):
-		for j, b in enumerate(grid):
-			q, hist = ik2_newton(target, [a, b], iter_count=40)
-			iters[j, i] = len(hist) - 1
-			if len(hist) != 0:
-				q2 = np.arctan2(np.sin(q[1]), np.cos(q[1]))   # приводим к (−π, π]
-				branch[j, i] = 1 if q2 > 0 else 2
-
-	print(f"доли (0/1/2): {np.array([(branch == k).mean() for k in (0, 1, 2)])}")
-	print(f"среднее число итераций: {iters.mean()}")
 
 #region task 4
 
@@ -235,6 +236,7 @@ def task_4():
 	Q1, Q2 = np.meshgrid(g, g)
 	basin = np.zeros((n, n))
 	iters_map = np.zeros((n, n))
+
 	for i in range(n):
 		for j in range(n):
 			q, h = ik2_newton(target, [Q1[i, j], Q2[i, j]], iter_count=40)
@@ -244,6 +246,7 @@ def task_4():
 			else:
 				basin[i, j] = 1 if np.sin(q[1]) > 0 else 2
 	frac = [np.mean(basin == k) for k in (0, 1, 2)]
+
 	print("Cетка %dx%d начальных приближений" % (n, n))
 	print("не сошлось %.1f %%, локоть вверх %.1f %%, локоть вниз %.1f %%" % tuple(100 * f for f in frac))
 	print("среднее число итераций %.1f, максимум %d" % (iters_map.mean(), int(iters_map.max())))
@@ -253,14 +256,37 @@ def task_4():
 	axs[0].imshow(basin, extent=[-np.pi, np.pi, -np.pi, np.pi], origin="lower", cmap="coolwarm", interpolation="nearest")
 	axs[0].set_title("бассейны притяжения"); axs[0].set_xlabel("q1"); axs[0].set_ylabel("q2")
 	im = axs[1].imshow(np.minimum(iters_map, 20), extent=[-np.pi, np.pi, -np.pi, np.pi], origin="lower", cmap="viridis", interpolation="nearest")
-	axs[1].set_title("число итераций"); axs[1].set_xlabel("q1")
+	axs[1].set_title("число итераций")
+	axs[1].set_xlabel("q1")
 	plt.colorbar(im, ax=axs[1])
 	plt.tight_layout()
 	plt.show()
 
 #endregion
 
-def task_5(): pass
+#region task 5
+
+def task_5():
+	deltas = np.logspace(-1, -6, 6)
+	its = []
+	conds = []
+
+	for d in deltas:
+		tg = np.array([L1 + L2 - d, 0.0])
+		sol = ik2_analytic(tg)[0]
+		conds.append(np.linalg.cond(jac2(sol)))
+		q, hist = ik2_newton(tg, sol + np.array([0.1, 0.2]))
+		its.append(len(hist) - 1)
+
+	print("delta    cond J   iters")
+	for d, c, n in zip(deltas, conds, its):
+		print(f"{d:.0e} {c:9.1f} {n:5d}")
+
+	slope = np.polyfit(np.log(deltas), np.log(conds), 1)[0]
+	print(f"наклон: {slope:.4f}")
+
+#endregion
+
 def task_6(): pass
 def task_7(): pass
 
